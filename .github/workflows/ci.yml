@@ -1,0 +1,28 @@
+name: Swift Package CI
+
+on:
+  push:
+    branches: [main]
+    tags: ['[0-9]+.[0-9]+.[0-9]+']
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Show Swift version
+        run: swift --version
+      - name: Validate manifest
+        run: swift package dump-package > /dev/null
+      - name: Run SDK tests
+        run: swift test --parallel
+      - name: Build consumer example
+        run: swift build --package-path Examples/ConsumerSmoke
+      - name: Run consumer example
+        run: swift run --package-path Examples/ConsumerSmoke ConsumerSmoke
+
