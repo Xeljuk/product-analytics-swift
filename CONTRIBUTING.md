@@ -3,6 +3,10 @@
 `main` her zaman yayınlanabilir durumda tutulur. Değişiklikler pull request ve
 başarılı CI sonrasında birleştirilir.
 
+Uygulamalar SDK kaynak kodunu kendi repolarına kopyalamaz. Ortak değişiklik bu
+repoda branch ve pull request ile yapılır; uygulamalar yalnız yayınlanmış SemVer
+etiketine güncellenir.
+
 ## Uyumluluk kuralı
 
 - Patch (`0.1.1`): hata düzeltmesi, public API değişmez.
@@ -28,4 +32,3 @@ swift run --package-path Examples/ConsumerSmoke ConsumerSmoke
 3. SemVer etiketi oluşturulur: `git tag -a 0.1.1 -m "Product Analytics Swift 0.1.1"`.
 4. Etiket pushlanır: `git push origin 0.1.1`.
 5. En az bir tüketici uygulamada bağımlılık güncellenip smoke test yapılır.
-

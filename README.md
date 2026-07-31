@@ -10,9 +10,23 @@ Xcode'da **File → Add Package Dependencies** ekranına şu URL'yi ekleyin:
 https://github.com/Xeljuk/product-analytics-swift.git
 ```
 
-Dependency Rule olarak **Up to Next Major Version** ve başlangıç sürümü olarak
-`0.1.0` seçin. Repo private olduğu sürece Xcode/Git ortamının bu GitHub reposuna
-erişim yetkisi bulunmalıdır.
+Production uygulamalarında Dependency Rule olarak **Exact Version** ve sürüm
+olarak `0.1.0` seçin. Böylece ekip SDK güncellemesini kontrollü biçimde yapar.
+Repo private olduğu sürece Xcode/Git ortamının bu GitHub reposuna erişim yetkisi
+bulunmalıdır.
+
+### Private repo erişimi
+
+1. Repo sahibi geliştiriciyi GitHub collaborator veya organization team üyesi yapar.
+2. Geliştirici GitHub SSH anahtarını tanımlar ve `ssh -T git@github.com` ile doğrular.
+3. Xcode'da gerekirse HTTPS yerine şu adres kullanılır:
+
+```text
+git@github.com:Xeljuk/product-analytics-swift.git
+```
+
+CI ortamına yalnız bu private repoyu okuyabilen deploy key veya GitHub token
+verilmelidir. Anahtar ve token uygulama reposuna yazılmamalıdır.
 
 Başka bir Swift package içinden kullanım:
 
@@ -20,7 +34,7 @@ Başka bir Swift package içinden kullanım:
 dependencies: [
     .package(
         url: "https://github.com/Xeljuk/product-analytics-swift.git",
-        from: "0.1.0"
+        exact: "0.1.0"
     ),
 ]
 ```
@@ -139,7 +153,8 @@ Aruna bu ayrımın ilk referans entegrasyonudur.
 
 İkinci projede kontrollü kullanım:
 
-1. Projeye local veya Git URL Swift Package bağımlılığını ekle.
+1. Projeye sürümlü Git URL Swift Package bağımlılığını ekle; SDK kaynaklarını
+   uygulama reposuna kopyalama.
 2. Projeye özgü stabil `projectID` ve event kataloğunu tanımla.
 3. `ProductAnalyticsFirebase` backend'ini veya Amplitude adapter'ını uygulama
    target'ında tut.
