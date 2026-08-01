@@ -11,7 +11,7 @@ https://github.com/Xeljuk/product-analytics-swift.git
 ```
 
 Production uygulamalarında Dependency Rule olarak **Exact Version** ve sürüm
-olarak `0.1.0` seçin. Böylece ekip SDK güncellemesini kontrollü biçimde yapar.
+olarak `0.2.0` seçin. Böylece ekip SDK güncellemesini kontrollü biçimde yapar.
 Paket public olduğu için indirme amacıyla GitHub hesabı, SSH anahtarı, deploy key
 veya token gerekmez. SDK kaynaklarına katkı yapmak isteyen geliştiriciler normal
 GitHub branch/PR akışını kullanır; yazma yetkisi yalnız katkı için gereklidir.
@@ -22,7 +22,7 @@ Başka bir Swift package içinden kullanım:
 dependencies: [
     .package(
         url: "https://github.com/Xeljuk/product-analytics-swift.git",
-        exact: "0.1.0"
+        exact: "0.2.0"
     ),
 ]
 ```
@@ -45,7 +45,8 @@ Uygulama target'ına yalnız ihtiyacı olan ürünleri ekleyin:
 - `ProductAnalyticsFirebase`: Firebase Apple SDK'sını doğrudan bağımlılık olarak
   çekmeden, uygulamanın verdiği dar backend arayüzüyle çalışan adapter.
 - `ProductAnalyticsDebug`: son eventleri sınırlandırılmış bellekte tutan recording
-  provider. Bu kayıt backend teslim makbuzu değildir.
+  provider ve yalnız DEBUG/QA sürümleri için pseudonymous HTTP sağlayıcısı. Bu
+  kayıtlar production backend teslim makbuzu değildir.
 - `ProductAnalyticsSwiftUI`: projeler arası screen/tap modifier yüzeyi ve gerçek
   viewport görünürlük hesabı; anonim grid tabanlı heatmap yakalama.
 
@@ -70,6 +71,40 @@ Paket şunları standartlaştırır:
 Firebase, Amplitude veya başka bir vendor SDK'sı paketin içinde değildir. Firebase
 modülü, host uygulamanın vendor çağrılarını uyguladığı bir backend protokolü sunar.
 Böylece ürün kodu sağlayıcı adı bilmez ve ortak paket vendor sürümüne kilitlenmez.
+
+## Canlı DEBUG akışı
+
+`AnalyticsHTTPDebugProvider`, uygulama eventlerini ekip bilgisayarındaki yerel
+collector'a göndererek geliştirme sırasında Customer 360/timeline görünümünü
+canlı test etmeyi sağlar. Ham kullanıcı ID'si ve kurulum ID'si gönderilmez; ikisi
+de `projectID` namespace'i içinde SHA-256 ile pseudonymize edilir. Kullanıcı
+property'leri varsayılan olarak kapalıdır ve yalnız açıkça izin verilen anahtarlar
+taşınır.
+
+```swift
+#if DEBUG
+import ProductAnalyticsDebug
+
+let liveDebug = AnalyticsHTTPDebugProvider(
+    configuration: .init(
+        endpoint: URL(string: "http://127.0.0.1:8787/ingest")!,
+        projectID: "my_app",
+        token: "local-debug-token",
+        allowedUserPropertyNames: ["subscription_tier"]
+    )
+)
+
+let client = ProductAnalyticsClient(
+    providers: [myProductionProvider, liveDebug],
+    configuration: configuration,
+    catalog: catalog
+)
+#endif
+```
+
+Bu provider yalnız `#if DEBUG` bloğunda bağlanmalıdır. Endpoint internete açık
+bir servise çevrilmemelidir; production ingestion için Firebase/Amplitude ve
+yetkilendirilmiş warehouse pipeline'ı kullanılmalıdır.
 
 ## Yeni projede kullanım
 

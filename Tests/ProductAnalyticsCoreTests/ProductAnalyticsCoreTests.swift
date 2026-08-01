@@ -1,6 +1,6 @@
 import XCTest
 @testable import ProductAnalyticsCore
-import ProductAnalyticsDebug
+@testable import ProductAnalyticsDebug
 import ProductAnalyticsFirebase
 import ProductAnalyticsSwiftUI
 
@@ -248,6 +248,56 @@ final class ProductAnalyticsCoreTests: XCTestCase {
         XCTAssertEqual(provider.snapshot().map(\.event.name), ["third", "second"])
     }
 
+    func testHTTPDebugProviderPseudonymizesIdentityAndFiltersPersonalFields() throws {
+        let requests = RequestStore()
+        let provider = AnalyticsHTTPDebugProvider(
+            configuration: .init(
+                endpoint: URL(string: "http://127.0.0.1:8787/ingest")!,
+                projectID: "test-project",
+                token: "local-token",
+                allowedUserPropertyNames: ["subscription_tier"]
+            ),
+            installationIdentifier: "raw-installation-id",
+            sendRequest: { request in
+                requests.append(request)
+            }
+        )
+
+        provider.identify(userID: "raw-user-id")
+        provider.setUserProperty("pro", name: "subscription_tier")
+        provider.track(AnalyticsEvent(
+            name: "screen_viewed",
+            properties: [
+                "project_id": .string("test-project"),
+                "session_id": .string("session-1"),
+                "email": .string("person@example.com"),
+            ]
+        ))
+
+        let request = try XCTUnwrap(requests.snapshot().first)
+        XCTAssertEqual(request.value(forHTTPHeaderField: "X-Analytics-Debug-Token"), "local-token")
+        let data = try XCTUnwrap(request.httpBody)
+        let json = try XCTUnwrap(
+            JSONSerialization.jsonObject(with: data) as? [String: Any]
+        )
+        let serialized = String(data: data, encoding: .utf8) ?? ""
+        XCTAssertFalse(serialized.contains("raw-user-id"))
+        XCTAssertFalse(serialized.contains("raw-installation-id"))
+        XCTAssertFalse(serialized.contains("person@example.com"))
+
+        let identity = try XCTUnwrap(json["debug_identity"] as? [String: Any])
+        XCTAssertEqual((identity["user_id_hash"] as? String)?.count, 64)
+        XCTAssertEqual((identity["installation_id_hash"] as? String)?.count, 64)
+        XCTAssertEqual(
+            (identity["user_properties"] as? [String: String])?["subscription_tier"],
+            "pro"
+        )
+
+        provider.setCollectionEnabled(false)
+        provider.track(AnalyticsEvent(name: "screen_viewed"))
+        XCTAssertEqual(requests.snapshot().count, 1)
+    }
+
     func testFirebaseAdapterMapsBoolAndResetsIdentity() {
         let backend = RecordingFirebaseBackend()
         let provider = ProductAnalyticsFirebaseProvider(backend: backend)
@@ -384,6 +434,23 @@ final class ProductAnalyticsCoreTests: XCTestCase {
         AnalyticsEventCatalog(definitions: [
             "paywall_shown": AnalyticsEventDefinition(required: ["reason": .string]),
         ])
+    }
+}
+
+private final class RequestStore: @unchecked Sendable {
+    private let lock = NSLock()
+    private var requests: [URLRequest] = []
+
+    func append(_ request: URLRequest) {
+        lock.lock()
+        requests.append(request)
+        lock.unlock()
+    }
+
+    func snapshot() -> [URLRequest] {
+        lock.lock()
+        defer { lock.unlock() }
+        return requests
     }
 }
 
