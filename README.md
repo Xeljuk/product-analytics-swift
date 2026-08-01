@@ -12,21 +12,9 @@ https://github.com/Xeljuk/product-analytics-swift.git
 
 Production uygulamalarında Dependency Rule olarak **Exact Version** ve sürüm
 olarak `0.1.0` seçin. Böylece ekip SDK güncellemesini kontrollü biçimde yapar.
-Repo private olduğu sürece Xcode/Git ortamının bu GitHub reposuna erişim yetkisi
-bulunmalıdır.
-
-### Private repo erişimi
-
-1. Repo sahibi geliştiriciyi GitHub collaborator veya organization team üyesi yapar.
-2. Geliştirici GitHub SSH anahtarını tanımlar ve `ssh -T git@github.com` ile doğrular.
-3. Xcode'da gerekirse HTTPS yerine şu adres kullanılır:
-
-```text
-git@github.com:Xeljuk/product-analytics-swift.git
-```
-
-CI ortamına yalnız bu private repoyu okuyabilen deploy key veya GitHub token
-verilmelidir. Anahtar ve token uygulama reposuna yazılmamalıdır.
+Paket public olduğu için indirme amacıyla GitHub hesabı, SSH anahtarı, deploy key
+veya token gerekmez. SDK kaynaklarına katkı yapmak isteyen geliştiriciler normal
+GitHub branch/PR akışını kullanır; yazma yetkisi yalnız katkı için gereklidir.
 
 Başka bir Swift package içinden kullanım:
 
