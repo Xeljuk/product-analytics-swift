@@ -175,7 +175,6 @@ public struct AnalyticsEventCatalog: Sendable {
         "screen_id",
         "screen_view_id",
         "element_id",
-        "component_id",
         "screen_state_id",
         "layout_revision",
         "traffic_type",
