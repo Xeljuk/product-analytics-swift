@@ -64,6 +64,12 @@ public enum AnalyticsHeatmap {
 @MainActor
 public protocol ProductAnalyticsUITracking: AnyObject {
     func beginScreen(_ screenID: String, properties: [String: AnalyticsValue]) -> String?
+    func beginScreen(
+        _ screenID: String,
+        stateID: String,
+        layoutRevision: String,
+        properties: [String: AnalyticsValue]
+    ) -> String?
     func endScreen(_ screenViewID: String)
     func trackTap(
         elementID: String,
@@ -71,10 +77,30 @@ public protocol ProductAnalyticsUITracking: AnyObject {
         properties: [String: AnalyticsValue]
     )
     func trackHeatmapTap(cell: AnalyticsHeatmapCell, sampleRate: Double)
+    func trackHeatmapTap(
+        cell: AnalyticsHeatmapCell,
+        sampleRate: Double,
+        viewport: AnalyticsViewportContext
+    )
 }
 
 public extension ProductAnalyticsUITracking {
+    func beginScreen(
+        _ screenID: String,
+        stateID: String,
+        layoutRevision: String,
+        properties: [String: AnalyticsValue]
+    ) -> String? {
+        beginScreen(screenID, properties: properties)
+    }
     func trackHeatmapTap(cell: AnalyticsHeatmapCell, sampleRate: Double) {}
+    func trackHeatmapTap(
+        cell: AnalyticsHeatmapCell,
+        sampleRate: Double,
+        viewport: AnalyticsViewportContext
+    ) {
+        trackHeatmapTap(cell: cell, sampleRate: sampleRate)
+    }
 }
 
 private struct ProductAnalyticsTrackerKey: EnvironmentKey {
@@ -91,6 +117,8 @@ public extension EnvironmentValues {
 private struct ProductAnalyticsScreenModifier: ViewModifier {
     @Environment(\.productAnalyticsTracker) private var tracker
     let screenID: String
+    let stateID: String
+    let layoutRevision: String
     let properties: [String: AnalyticsValue]
     let heatmapConfiguration: AnalyticsHeatmapConfiguration
     @State private var screenViewID: String?
@@ -121,13 +149,25 @@ private struct ProductAnalyticsScreenModifier: ViewModifier {
                     }
                     tracker?.trackHeatmapTap(
                         cell: cell,
-                        sampleRate: heatmapConfiguration.sampleRate
+                        sampleRate: heatmapConfiguration.sampleRate,
+                        viewport: AnalyticsViewportContext(
+                            width: Int(viewport.width.rounded()),
+                            height: Int(viewport.height.rounded()),
+                            deviceClass: viewport.width >= 700 ? "tablet" : "phone",
+                            orientation: viewport.width > viewport.height
+                                ? "landscape" : "portrait"
+                        )
                     )
                 }
             )
             .onAppear {
                 guard screenViewID == nil else { return }
-                screenViewID = tracker?.beginScreen(screenID, properties: properties)
+                screenViewID = tracker?.beginScreen(
+                    screenID,
+                    stateID: stateID,
+                    layoutRevision: layoutRevision,
+                    properties: properties
+                )
             }
             .onDisappear {
                 guard let screenViewID else { return }
@@ -163,11 +203,15 @@ public extension View {
 
     func analyticsScreen(
         _ screenID: String,
+        stateID: String = "default",
+        layoutRevision: String = "1",
         properties: [String: AnalyticsValue] = [:],
         heatmapConfiguration: AnalyticsHeatmapConfiguration = .disabled
     ) -> some View {
         modifier(ProductAnalyticsScreenModifier(
             screenID: screenID,
+            stateID: stateID,
+            layoutRevision: layoutRevision,
             properties: properties,
             heatmapConfiguration: heatmapConfiguration
         ))

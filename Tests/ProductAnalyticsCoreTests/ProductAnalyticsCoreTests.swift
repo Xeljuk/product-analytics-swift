@@ -27,6 +27,7 @@ final class ProductAnalyticsCoreTests: XCTestCase {
         XCTAssertEqual(provider.events[0].properties["session_id"], .string("session-1"))
         XCTAssertEqual(provider.events[0].properties["session_sequence"], .integer(1))
         XCTAssertEqual(provider.events[0].properties["screen_id"], .string("onboarding"))
+        XCTAssertEqual(provider.events[0].properties["traffic_type"], .string("internal"))
         XCTAssertEqual(provider.events[0].properties["reason"], .string("onboarding_complete"))
     }
 
@@ -390,6 +391,55 @@ final class ProductAnalyticsCoreTests: XCTestCase {
                 "attribution": .boolean(false),
             ]
         )))
+    }
+
+    func testSessionIntentAndVersionedLayoutMetadataUseSharedContract() {
+        let provider = RecordingProvider()
+        let catalog = AnalyticsEventCatalog(definitions: [
+            AnalyticsStandardEvent.sessionIntentSetName:
+                AnalyticsStandardEvent.sessionIntentSetDefinition,
+        ])
+        let client = ProductAnalyticsClient(
+            providers: [provider],
+            configuration: AnalyticsSDKConfiguration(
+                projectID: "portfolio-app",
+                environment: "production",
+                appVersion: "2.1",
+                buildNumber: "42"
+            ),
+            catalog: catalog,
+            clock: FixedClock(),
+            idGenerator: SequencedIDGenerator()
+        )
+
+        let result = client.trackSessionIntent(
+            intent: "sleep",
+            source: "onboarding",
+            confidence: 0.9,
+            evidenceCount: 2,
+            entryContext: "notification",
+            context: AnalyticsContext(
+                screenID: "home",
+                screenStateID: "recommendations_loaded",
+                layoutRevision: "home-v3",
+                viewport: AnalyticsViewportContext(
+                    width: 390,
+                    height: 844,
+                    safeAreaTop: 59,
+                    safeAreaBottom: 34,
+                    orientation: "portrait"
+                )
+            )
+        )
+
+        guard case .dispatched = result else { return XCTFail("Expected dispatch") }
+        let event = provider.events[0]
+        XCTAssertEqual(event.properties["intent"], .string("sleep"))
+        XCTAssertEqual(event.properties["traffic_type"], .string("production"))
+        XCTAssertEqual(event.properties["screen_state_id"], .string("recommendations_loaded"))
+        XCTAssertEqual(event.properties["layout_revision"], .string("home-v3"))
+        XCTAssertEqual(event.properties["viewport_width"], .integer(390))
+        XCTAssertEqual(event.properties["safe_area_top"], .integer(59))
     }
 
     func testSessionReplayRequiresConsentAndAlwaysMasksSensitiveUI() {

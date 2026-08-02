@@ -33,19 +33,59 @@ public struct AnalyticsEvent: Equatable, Sendable {
     }
 }
 
+/// Privacy-safe layout metadata used to match an event with the correct
+/// versioned screen reference. Values are coarse integers; no screenshot or
+/// raw touch coordinate is collected.
+public struct AnalyticsViewportContext: Equatable, Sendable {
+    public let width: Int
+    public let height: Int
+    public let safeAreaTop: Int
+    public let safeAreaBottom: Int
+    public let deviceClass: String
+    public let orientation: String
+
+    public init(
+        width: Int,
+        height: Int,
+        safeAreaTop: Int = 0,
+        safeAreaBottom: Int = 0,
+        deviceClass: String = "phone",
+        orientation: String
+    ) {
+        self.width = max(1, width)
+        self.height = max(1, height)
+        self.safeAreaTop = max(0, safeAreaTop)
+        self.safeAreaBottom = max(0, safeAreaBottom)
+        self.deviceClass = deviceClass
+        self.orientation = orientation
+    }
+}
+
 public struct AnalyticsContext: Equatable, Sendable {
     public let screenID: String?
     public let screenViewID: String?
     public let elementID: String?
+    public let componentID: String?
+    public let screenStateID: String?
+    public let layoutRevision: String?
+    public let viewport: AnalyticsViewportContext?
 
     public init(
         screenID: String? = nil,
         screenViewID: String? = nil,
-        elementID: String? = nil
+        elementID: String? = nil,
+        componentID: String? = nil,
+        screenStateID: String? = nil,
+        layoutRevision: String? = nil,
+        viewport: AnalyticsViewportContext? = nil
     ) {
         self.screenID = screenID
         self.screenViewID = screenViewID
         self.elementID = elementID
+        self.componentID = componentID
+        self.screenStateID = screenStateID
+        self.layoutRevision = layoutRevision
+        self.viewport = viewport
     }
 }
 
@@ -135,6 +175,15 @@ public struct AnalyticsEventCatalog: Sendable {
         "screen_id",
         "screen_view_id",
         "element_id",
+        "component_id",
+        "screen_state_id",
+        "layout_revision",
+        "traffic_type",
+        "viewport_width",
+        "viewport_height",
+        "safe_area_top",
+        "safe_area_bottom",
+        "device_class",
     ]
 
     private let definitions: [String: AnalyticsEventDefinition]
@@ -265,19 +314,23 @@ public struct AnalyticsSDKConfiguration: Equatable, Sendable {
     public let appVersion: String
     public let buildNumber: String
     public let schemaVersion: Int
+    public let trafficType: String
 
     public init(
         projectID: String,
         environment: String,
         appVersion: String,
         buildNumber: String,
-        schemaVersion: Int = 1
+        schemaVersion: Int = 1,
+        trafficType: String? = nil
     ) {
         self.projectID = projectID
         self.environment = environment
         self.appVersion = appVersion
         self.buildNumber = buildNumber
         self.schemaVersion = schemaVersion
+        self.trafficType = trafficType
+            ?? (environment == "production" ? "production" : "internal")
     }
 }
 
@@ -303,8 +356,8 @@ public struct AnalyticsHeatmapConfiguration: Equatable, Sendable {
 
     public init(
         isEnabled: Bool,
-        columns: Int = 12,
-        rows: Int = 20,
+        columns: Int = 24,
+        rows: Int = 40,
         sampleRate: Double = 1
     ) {
         self.isEnabled = isEnabled
@@ -391,6 +444,7 @@ public struct AnalyticsAttribution: Equatable, Sendable {
 public enum AnalyticsStandardEvent {
     public static let heatmapTappedName = "heatmap_tapped"
     public static let attributionResolvedName = "acquisition_attribution_resolved"
+    public static let sessionIntentSetName = "session_intent_set"
 
     public static let heatmapTappedDefinition = AnalyticsEventDefinition(
         required: [
@@ -429,6 +483,26 @@ public enum AnalyticsStandardEvent {
         nonEmptyStringProperties: ["provider"]
     )
 
+    public static let sessionIntentSetDefinition = AnalyticsEventDefinition(
+        required: [
+            "intent": .string,
+            "intent_source": .string,
+            "confidence": .double,
+        ],
+        optional: [
+            "evidence_count": .integer,
+            "entry_context": .string,
+        ],
+        allowedStringValues: [
+            "intent_source": [
+                "explicit", "onboarding", "acquisition", "entry", "behavior", "derived",
+            ],
+        ],
+        nonEmptyStringProperties: ["intent", "intent_source"],
+        integerRanges: ["evidence_count": 1...20],
+        doubleRanges: ["confidence": 0...1]
+    )
+
     public static func heatmapTapped(
         cell: AnalyticsHeatmapCell,
         sampleRate: Double
@@ -462,6 +536,23 @@ public enum AnalyticsStandardEvent {
         if let value = attribution.claimType { properties["claim_type"] = .string(value) }
         if let value = attribution.country { properties["country"] = .string(value) }
         return AnalyticsEvent(name: attributionResolvedName, properties: properties)
+    }
+
+    public static func sessionIntentSet(
+        intent: String,
+        source: String,
+        confidence: Double,
+        evidenceCount: Int = 1,
+        entryContext: String? = nil
+    ) -> AnalyticsEvent {
+        var properties: [String: AnalyticsValue] = [
+            "intent": .string(intent),
+            "intent_source": .string(source),
+            "confidence": .double(min(1, max(0, confidence))),
+            "evidence_count": .integer(min(20, max(1, evidenceCount))),
+        ]
+        if let entryContext { properties["entry_context"] = .string(entryContext) }
+        return AnalyticsEvent(name: sessionIntentSetName, properties: properties)
     }
 }
 
@@ -767,12 +858,24 @@ public final class ProductAnalyticsClient: @unchecked Sendable {
             "build_number": .string(configuration.buildNumber),
             "session_id": .string(sessionID),
             "session_sequence": .integer(sequence),
+            "traffic_type": .string(configuration.trafficType),
         ]
         if let screenID = context?.screenID { core["screen_id"] = .string(screenID) }
         if let screenViewID = context?.screenViewID {
             core["screen_view_id"] = .string(screenViewID)
         }
         if let elementID = context?.elementID { core["element_id"] = .string(elementID) }
+        if let componentID = context?.componentID { core["component_id"] = .string(componentID) }
+        if let stateID = context?.screenStateID { core["screen_state_id"] = .string(stateID) }
+        if let revision = context?.layoutRevision { core["layout_revision"] = .string(revision) }
+        if let viewport = context?.viewport {
+            core["viewport_width"] = .integer(viewport.width)
+            core["viewport_height"] = .integer(viewport.height)
+            core["safe_area_top"] = .integer(viewport.safeAreaTop)
+            core["safe_area_bottom"] = .integer(viewport.safeAreaBottom)
+            core["device_class"] = .string(viewport.deviceClass)
+            core["orientation"] = .string(viewport.orientation)
+        }
 
         let envelope = AnalyticsEvent(
             name: event.name,
@@ -833,6 +936,30 @@ public final class ProductAnalyticsClient: @unchecked Sendable {
         _ attribution: AnalyticsAttribution
     ) -> AnalyticsTrackResult {
         trackResult(AnalyticsStandardEvent.attributionResolved(attribution))
+    }
+
+    /// Records the best-known reason for the current session. Applications may
+    /// update it as stronger evidence appears; dashboards keep the highest
+    /// confidence observation and expose the evidence source.
+    @discardableResult
+    public func trackSessionIntent(
+        intent: String,
+        source: String,
+        confidence: Double,
+        evidenceCount: Int = 1,
+        entryContext: String? = nil,
+        context: AnalyticsContext? = nil
+    ) -> AnalyticsTrackResult {
+        trackResult(
+            AnalyticsStandardEvent.sessionIntentSet(
+                intent: intent,
+                source: source,
+                confidence: confidence,
+                evidenceCount: evidenceCount,
+                entryContext: entryContext
+            ),
+            context: context
+        )
     }
 
     public func refreshSettings(from provider: any AnalyticsSDKSettingsProviding) async throws {

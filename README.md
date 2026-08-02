@@ -199,6 +199,48 @@ attribution ve replay consent sınırını korur.
 
 SDK ekran görüntüsü, view metni, accessibility etiketi veya ham `x/y` pikseli
 saklamaz. Tap yalnız ekranın normalize edilmiş 4–40 arası grid hücresine çevrilir.
+
+## 0.3: karar bağlamı ve doğru ekran eşleme
+
+SDK her event zarfına `traffic_type` ekler. Production dışı environment'lar
+varsayılan olarak `internal` kabul edilir; böylece simulator, QA ve ekip içi
+trafiği gerçek müşteri metriklerine karışmaz. Gerekirse yapılandırmada açıkça
+`trafficType: "qa"` verilebilir.
+
+`AnalyticsContext`, aynı ekranın farklı UI durumlarını ve cihaz geometrisini
+ayırt etmek için `screenStateID`, `layoutRevision`, `componentID` ve
+`AnalyticsViewportContext` taşır. Bu alanlar ham koordinat veya screenshot
+içermez; dashboard yalnız event ile aynı sürümdeki sanitized golden screenshot'ı
+eşleştirebilir. Eşleşme yoksa nötr grid gösterilmelidir.
+
+```swift
+let context = AnalyticsContext(
+    screenID: "home",
+    screenStateID: "recommendations_loaded",
+    layoutRevision: "home-v3",
+    viewport: AnalyticsViewportContext(
+        width: 390,
+        height: 844,
+        safeAreaTop: 59,
+        safeAreaBottom: 34,
+        orientation: "portrait"
+    )
+)
+
+client.trackSessionIntent(
+    intent: "sleep",
+    source: "onboarding",
+    confidence: 0.9,
+    evidenceCount: 2,
+    entryContext: "notification",
+    context: context
+)
+```
+
+Session intent bir kullanıcı beyanı değilse kesin gerçek sayılmaz. Dashboard
+`source`, `confidence` ve outcome'u birlikte göstermelidir. Varsayılan heatmap
+çözünürlüğü `24 × 40` hücredir; çıktı hâlâ tap density'dir, exact-touch veya göz
+takibi değildir.
 `sampleRate` event hacmini kontrol eder ve eventin içinde taşındığı için warehouse
 tahmini gerçek hacmi ağırlıklandırabilir. Heatmap bakış/göz hareketi ölçmez;
 görülme analizi component impression ve aktif ekran süresiyle yapılır.
