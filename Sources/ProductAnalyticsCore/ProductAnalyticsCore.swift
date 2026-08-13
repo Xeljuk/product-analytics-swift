@@ -414,6 +414,10 @@ public struct AnalyticsAttribution: Equatable, Sendable {
     public let conversionType: String?
     public let claimType: String?
     public let country: String?
+    public let touchpointID: String?
+    public let linkID: String?
+    public let attributionType: String?
+    public let isReattribution: Bool
 
     public init(
         provider: String,
@@ -425,7 +429,11 @@ public struct AnalyticsAttribution: Equatable, Sendable {
         creativeID: String? = nil,
         conversionType: String? = nil,
         claimType: String? = nil,
-        country: String? = nil
+        country: String? = nil,
+        touchpointID: String? = nil,
+        linkID: String? = nil,
+        attributionType: String? = nil,
+        isReattribution: Bool = false
     ) {
         self.provider = provider
         self.isAttributed = isAttributed
@@ -437,6 +445,10 @@ public struct AnalyticsAttribution: Equatable, Sendable {
         self.conversionType = conversionType
         self.claimType = claimType
         self.country = country
+        self.touchpointID = touchpointID
+        self.linkID = linkID
+        self.attributionType = attributionType
+        self.isReattribution = isReattribution
     }
 }
 
@@ -478,8 +490,17 @@ public enum AnalyticsStandardEvent {
             "conversion_type": .string,
             "claim_type": .string,
             "country": .string,
+            "touchpoint_id": .string,
+            "link_id": .string,
+            "attribution_type": .string,
+            "is_reattribution": .boolean,
         ],
-        nonEmptyStringProperties: ["provider"]
+        allowedStringValues: [
+            "attribution_type": [
+                "deterministic", "skan", "adservices", "self_attributing_network",
+            ],
+        ],
+        nonEmptyStringProperties: ["provider", "touchpoint_id", "link_id"]
     )
 
     public static let sessionIntentSetDefinition = AnalyticsEventDefinition(
@@ -534,6 +555,14 @@ public enum AnalyticsStandardEvent {
         }
         if let value = attribution.claimType { properties["claim_type"] = .string(value) }
         if let value = attribution.country { properties["country"] = .string(value) }
+        if let value = attribution.touchpointID { properties["touchpoint_id"] = .string(value) }
+        if let value = attribution.linkID { properties["link_id"] = .string(value) }
+        if let value = attribution.attributionType {
+            properties["attribution_type"] = .string(value)
+        }
+        if attribution.isReattribution {
+            properties["is_reattribution"] = .boolean(true)
+        }
         return AnalyticsEvent(name: attributionResolvedName, properties: properties)
     }
 

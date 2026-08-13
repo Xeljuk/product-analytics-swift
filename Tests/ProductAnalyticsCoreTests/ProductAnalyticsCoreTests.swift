@@ -472,7 +472,11 @@ final class ProductAnalyticsCoreTests: XCTestCase {
                 provider: "apple_search_ads",
                 isAttributed: true,
                 campaignID: "campaign-1",
-                adGroupID: "group-1"
+                adGroupID: "group-1",
+                touchpointID: "touchpoint-1",
+                linkID: "link-1",
+                attributionType: "deterministic",
+                isReattribution: true
             )
         )
         let catalog = AnalyticsEventCatalog(definitions: [
@@ -483,6 +487,9 @@ final class ProductAnalyticsCoreTests: XCTestCase {
         XCTAssertNil(catalog.validationError(for: event))
         XCTAssertEqual(event.properties["provider"], .string("apple_search_ads"))
         XCTAssertEqual(event.properties["campaign_id"], .string("campaign-1"))
+        XCTAssertEqual(event.properties["touchpoint_id"], .string("touchpoint-1"))
+        XCTAssertEqual(event.properties["link_id"], .string("link-1"))
+        XCTAssertEqual(event.properties["is_reattribution"], .boolean(true))
         XCTAssertNotNil(catalog.validationError(for: AnalyticsEvent(
             name: AnalyticsStandardEvent.attributionResolvedName,
             properties: [
