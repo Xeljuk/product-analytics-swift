@@ -18,6 +18,10 @@ let package = Package(
             targets: ["ProductAnalyticsDebug"]
         ),
         .library(
+            name: "ProductAnalyticsTransport",
+            targets: ["ProductAnalyticsTransport"]
+        ),
+        .library(
             name: "ProductAnalyticsFirebase",
             targets: ["ProductAnalyticsFirebase"]
         ),
@@ -33,6 +37,10 @@ let package = Package(
             dependencies: ["ProductAnalyticsCore"]
         ),
         .target(
+            name: "ProductAnalyticsTransport",
+            dependencies: ["ProductAnalyticsCore"]
+        ),
+        .target(
             name: "ProductAnalyticsFirebase",
             dependencies: ["ProductAnalyticsCore"]
         ),
@@ -45,6 +53,7 @@ let package = Package(
             dependencies: [
                 "ProductAnalyticsCore",
                 "ProductAnalyticsDebug",
+                "ProductAnalyticsTransport",
                 "ProductAnalyticsFirebase",
                 "ProductAnalyticsSwiftUI",
             ]

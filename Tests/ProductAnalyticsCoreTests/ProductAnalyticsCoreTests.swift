@@ -1,6 +1,7 @@
 import XCTest
 @testable import ProductAnalyticsCore
 @testable import ProductAnalyticsDebug
+@testable import ProductAnalyticsTransport
 import ProductAnalyticsFirebase
 import ProductAnalyticsSwiftUI
 
@@ -299,6 +300,104 @@ final class ProductAnalyticsCoreTests: XCTestCase {
         XCTAssertEqual(requests.snapshot().count, 1)
     }
 
+    func testProductionTransportPersistsSignsAndAcknowledgesPseudonymousEnvelope() throws {
+        let requestReady = expectation(description: "request ready")
+        let delivered = expectation(description: "delivered")
+        let requestStore = TransportRequestStore()
+        let queueDirectory = FileManager.default.temporaryDirectory
+            .appendingPathComponent(UUID().uuidString, isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: queueDirectory) }
+
+        let provider = ProductAnalyticsHTTPProvider(
+            configuration: .init(
+                endpoint: URL(string: "https://collector.example/ingest")!,
+                projectID: "test-project",
+                apiKey: "publishable-key",
+                signingSecret: "test-signing-secret",
+                allowedUserPropertyNames: ["subscription_tier"],
+                queueDirectory: queueDirectory
+            ),
+            installationIdentifier: "raw-installation-id",
+            deliveryHandler: { result in
+                if case .delivered(eventID: "event-1") = result { delivered.fulfill() }
+            },
+            sendRequest: { request, completion in
+                requestStore.append(request)
+                requestReady.fulfill()
+                completion(.success(202))
+            }
+        )
+        provider.identify(userID: "raw-user-id")
+        provider.setUserProperty("pro", name: "subscription_tier")
+        provider.track(AnalyticsEvent(
+            name: "screen_viewed",
+            properties: [
+                "event_id": .string("event-1"),
+                "project_id": .string("test-project"),
+                "session_id": .string("session-1"),
+                "email": .string("person@example.com"),
+            ]
+        ))
+
+        wait(for: [requestReady, delivered], timeout: 2)
+        let request = try XCTUnwrap(requestStore.snapshot().first)
+        XCTAssertEqual(
+            request.value(forHTTPHeaderField: "X-Product-Analytics-Key"),
+            "publishable-key"
+        )
+        XCTAssertEqual(
+            request.value(forHTTPHeaderField: "X-Product-Analytics-Event-ID"),
+            "event-1"
+        )
+        XCTAssertEqual(
+            request.value(forHTTPHeaderField: "X-Product-Analytics-Signature")?.count,
+            64
+        )
+        let body = try XCTUnwrap(request.httpBody)
+        let serialized = String(data: body, encoding: .utf8) ?? ""
+        XCTAssertFalse(serialized.contains("raw-installation-id"))
+        XCTAssertFalse(serialized.contains("raw-user-id"))
+        XCTAssertFalse(serialized.contains("person@example.com"))
+        let payload = try XCTUnwrap(
+            JSONSerialization.jsonObject(with: body) as? [String: Any]
+        )
+        XCTAssertEqual(payload["protocol_version"] as? Int, 2)
+        let identity = try XCTUnwrap(payload["identity"] as? [String: Any])
+        XCTAssertEqual((identity["installation_id_hash"] as? String)?.count, 64)
+        XCTAssertEqual((identity["user_id_hash"] as? String)?.count, 64)
+        XCTAssertEqual(provider.pendingEventCount(), 0)
+    }
+
+    func testProductionTransportKeepsTransientFailureInDurableQueue() {
+        let retrying = expectation(description: "retrying")
+        let queueDirectory = FileManager.default.temporaryDirectory
+            .appendingPathComponent(UUID().uuidString, isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: queueDirectory) }
+
+        let provider = ProductAnalyticsHTTPProvider(
+            configuration: .init(
+                endpoint: URL(string: "https://collector.example/ingest")!,
+                projectID: "test-project",
+                apiKey: "publishable-key",
+                queueDirectory: queueDirectory
+            ),
+            installationIdentifier: "installation-1",
+            deliveryHandler: { result in
+                if case .retrying(eventID: "event-retry", statusCode: 503) = result {
+                    retrying.fulfill()
+                }
+            },
+            sendRequest: { _, completion in completion(.success(503)) }
+        )
+        provider.track(AnalyticsEvent(
+            name: "app_opened",
+            properties: ["event_id": .string("event-retry")]
+        ))
+
+        wait(for: [retrying], timeout: 2)
+        XCTAssertEqual(provider.pendingEventCount(), 1)
+    }
+
     func testFirebaseAdapterMapsBoolAndResetsIdentity() {
         let backend = RecordingFirebaseBackend()
         let provider = ProductAnalyticsFirebaseProvider(backend: backend)
@@ -488,6 +587,23 @@ final class ProductAnalyticsCoreTests: XCTestCase {
 }
 
 private final class RequestStore: @unchecked Sendable {
+    private let lock = NSLock()
+    private var requests: [URLRequest] = []
+
+    func append(_ request: URLRequest) {
+        lock.lock()
+        requests.append(request)
+        lock.unlock()
+    }
+
+    func snapshot() -> [URLRequest] {
+        lock.lock()
+        defer { lock.unlock() }
+        return requests
+    }
+}
+
+private final class TransportRequestStore: @unchecked Sendable {
     private let lock = NSLock()
     private var requests: [URLRequest] = []
 

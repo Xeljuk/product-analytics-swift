@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.4.0
+
+- Production için ayrı `ProductAnalyticsTransport` ürünü eklendi.
+- Pseudonymous identity, atomik ve sınırlı disk kuyruğu, 2xx teslim makbuzu,
+  idempotent event ID ve transient exponential retry eklendi.
+- Publishable proje anahtarı ve opsiyonel HMAC taşıma imzası eklendi.
+- Consent kapatıldığında bekleyen production kuyruğunun silinmesi zorunlu kılındı.
+
 Bu proje [Semantic Versioning](https://semver.org/) kullanır.
 
 ## 0.2.0

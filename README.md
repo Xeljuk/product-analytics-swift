@@ -11,7 +11,7 @@ https://github.com/Xeljuk/product-analytics-swift.git
 ```
 
 Production uygulamalarında Dependency Rule olarak **Exact Version** ve sürüm
-olarak `0.2.0` seçin. Böylece ekip SDK güncellemesini kontrollü biçimde yapar.
+olarak `0.4.0` seçin. Böylece ekip SDK güncellemesini kontrollü biçimde yapar.
 Paket public olduğu için indirme amacıyla GitHub hesabı, SSH anahtarı, deploy key
 veya token gerekmez. SDK kaynaklarına katkı yapmak isteyen geliştiriciler normal
 GitHub branch/PR akışını kullanır; yazma yetkisi yalnız katkı için gereklidir.
@@ -22,7 +22,7 @@ Başka bir Swift package içinden kullanım:
 dependencies: [
     .package(
         url: "https://github.com/Xeljuk/product-analytics-swift.git",
-        exact: "0.2.0"
+        exact: "0.4.0"
     ),
 ]
 ```
@@ -31,6 +31,7 @@ Uygulama target'ına yalnız ihtiyacı olan ürünleri ekleyin:
 
 ```swift
 .product(name: "ProductAnalyticsCore", package: "product-analytics-swift"),
+.product(name: "ProductAnalyticsTransport", package: "product-analytics-swift"),
 .product(name: "ProductAnalyticsFirebase", package: "product-analytics-swift"),
 .product(name: "ProductAnalyticsSwiftUI", package: "product-analytics-swift"),
 ```
@@ -47,6 +48,9 @@ Uygulama target'ına yalnız ihtiyacı olan ürünleri ekleyin:
 - `ProductAnalyticsDebug`: son eventleri sınırlandırılmış bellekte tutan recording
   provider ve yalnız DEBUG/QA sürümleri için pseudonymous HTTP sağlayıcısı. Bu
   kayıtlar production backend teslim makbuzu değildir.
+- `ProductAnalyticsTransport`: production collector için pseudonymous kimlik,
+  disk kuyruğu, idempotent event ID, transient retry ve isteğe bağlı HMAC istek
+  imzası sağlayan HTTP adapter'ı.
 - `ProductAnalyticsSwiftUI`: projeler arası screen/tap modifier yüzeyi ve gerçek
   viewport görünürlük hesabı; anonim grid tabanlı heatmap yakalama.
 
@@ -105,6 +109,33 @@ let client = ProductAnalyticsClient(
 Bu provider yalnız `#if DEBUG` bloğunda bağlanmalıdır. Endpoint internete açık
 bir servise çevrilmemelidir; production ingestion için Firebase/Amplitude ve
 yetkilendirilmiş warehouse pipeline'ı kullanılmalıdır.
+
+## Production collector
+
+Production uygulamalarında `ProductAnalyticsDebug` yerine sürümlü transport
+ürününü kullanın. `apiKey` client içine konabilen, yalnız ilgili proje için event
+ingest yetkili publishable anahtardır; dashboard veya reklam hesabı yetkisi
+vermemelidir. `signingSecret` opsiyoneldir ve mobil binary içinden çıkarılabilen
+bir sır olduğu için fraud güven sınırı değil, taşıma bütünlüğü katmanıdır.
+
+```swift
+import ProductAnalyticsTransport
+
+let collector = ProductAnalyticsHTTPProvider(
+    configuration: .init(
+        endpoint: URL(string: "https://product.example/ingest")!,
+        projectID: "my_app",
+        apiKey: configuration.publishableIngestKey,
+        signingSecret: configuration.transportSigningSecret,
+        allowedUserPropertyNames: ["subscription_tier"]
+    )
+)
+```
+
+Event cihazda önce sınırlı Application Support kuyruğuna atomik yazılır. 2xx
+yanıtında silinir; ağ hatası, 408, 425, 429 ve 5xx yanıtlarında exponential
+backoff ile tekrar denenir. Kalıcı 4xx eventleri sonsuz döngüye girmeden düşer.
+Consent kapatıldığında kimlik, user property ve bekleyen kuyruk temizlenir.
 
 ## Yeni projede kullanım
 
